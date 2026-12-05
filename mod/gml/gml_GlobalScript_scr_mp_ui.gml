@@ -30,6 +30,14 @@ function mp_ui_rows()
         return ["vote", "hud", "tags", "souls", "vmode", "vkey", "vmic", "vmicvol", "vsens", "vvol", "vrange", "vtest", "experimental", "back"];
     if (global.mp_ui_page == 4)
         return ["battles", "noai", "rooms", "back"];
+    if (global.mp_ui_page == 5)
+    {
+        var hr = [];
+        for (var hc = 1; hc <= mp_char_max(); hc++)
+            array_push(hr, "hero" + string(hc));
+        array_push(hr, "back");
+        return hr;
+    }
     if (global.mp_ui_page == 2)
         return ["back"];
     if (global.mp_ui_page == 3)
@@ -218,6 +226,19 @@ function mp_ui_input()
             mp_ui_block();
             return;
         }
+        if (row == "char")
+        {
+            global.mp_ui_page = 5;
+            global.mp_ui_sel = 0;
+            mp_ui_block();
+            return;
+        }
+        if (string_copy(row, 1, 4) == "hero")
+        {
+            mp_hero_press(real(string_delete(row, 1, 4)));
+            mp_ui_block();
+            return;
+        }
         if (row == "experimental")
         {
             global.mp_ui_page = 4;
@@ -229,9 +250,10 @@ function mp_ui_input()
         {
             mp_ui_test_off();
             mp_config_save();
-            // Experimental is inside Settings.
+            // Experimental is inside Settings; Play as goes back to its row.
+            var from5 = global.mp_ui_page == 5;
             global.mp_ui_page = global.mp_ui_page == 4 ? 1 : 0;
-            global.mp_ui_sel = 0;
+            global.mp_ui_sel = from5 ? 1 : 0;
             mp_ui_block();
             return;
         }
@@ -341,8 +363,9 @@ function mp_ui_input()
         {
             mp_ui_test_off();
             mp_config_save();
-            global.mp_ui_page = global.mp_ui_page == 4 ? 1 : 0;
-            global.mp_ui_sel = 0;
+            var fromp = global.mp_ui_page;
+            global.mp_ui_page = fromp == 4 ? 1 : 0;
+            global.mp_ui_sel = fromp == 5 ? 1 : 0;
         }
         else
         {
@@ -362,6 +385,13 @@ function mp_ui_test_off()
 function mp_char_change(c)
 {
     global.mp_cfg_char = c;
+    global.mp_cfg_none = 0;
+    global.mp_cfg_extra &= ~(1 << c);
+    if (mp_on())
+    {
+        global.mp_pnone[global.mp_myid] = 0;
+        global.mp_pextra[global.mp_myid] = global.mp_cfg_extra;
+    }
     mp_config_save();
     if (mp_on())
     {
@@ -373,6 +403,65 @@ function mp_char_change(c)
         if (taken >= 0)
             mp_notify(global.mp_pname[taken] + " already plays " + mp_char_name(global.mp_cfg_char) + ": you'll watch them in fights, and take over if they change or leave.");
     }
+}
+
+// F9 > Play as, Z on a hero:
+// - with no hero of my own: it becomes my hero;
+// - my own hero again: I have no hero (I watch fights, or play only my extra heroes);
+// - another hero: I take it (or give it back) as an extra hero, whose turns I play in battle when
+//   nobody has it as their own (with two players, who plays the third hero).
+function mp_hero_press(c)
+{
+    if (global.mp_cfg_none)
+    {
+        mp_char_change(c);
+        return;
+    }
+    if (c == global.mp_cfg_char)
+        global.mp_cfg_none = 1;
+    else
+        global.mp_cfg_extra ^= (1 << c);
+    mp_config_save();
+    if (mp_on())
+    {
+        global.mp_pnone[global.mp_myid] = global.mp_cfg_none;
+        global.mp_pextra[global.mp_myid] = global.mp_cfg_extra;
+        mp_send_pinfo(global.mp_myid);
+    }
+    mp_log("heroes: own " + (global.mp_cfg_none ? "none" : mp_char_name(global.mp_cfg_char)) + ", extra bits " + string(global.mp_cfg_extra));
+}
+
+// "Kris, Ralsei" for my own hero and extra heroes ("Nobody" with none).
+function mp_heroes_text()
+{
+    var t = global.mp_cfg_none ? "" : mp_char_name(global.mp_cfg_char);
+    for (var c = 1; c <= mp_char_max(); c++)
+    {
+        if (((global.mp_cfg_extra >> c) & 1) != 0 && (global.mp_cfg_none || c != global.mp_cfg_char))
+            t += (t == "" ? "" : " + ") + mp_char_name(c);
+    }
+    return t == "" ? "Nobody (watch)" : t;
+}
+
+// The Play as page's line for hero c: who plays it.
+function mp_hero_rowtext(c)
+{
+    var t = mp_char_name(c) + ":  ";
+    var mine = !global.mp_cfg_none && global.mp_cfg_char == c;
+    var extra = ((global.mp_cfg_extra >> c) & 1) != 0;
+    var who = mp_on() ? mp_char_controller(c) : -1;
+    if (mine)
+        t += "YOU";
+    else if (extra)
+        t += "YOU (extra hero)";
+    else if (who >= 0)
+        t += global.mp_pname[who];
+    else
+        t += "nobody (the fight's leader plays it)";
+    // Someone else plays it before me (they have it as their own, or took it as extra first).
+    if ((mine || extra) && who >= 0 && who != global.mp_myid)
+        t += "  (" + global.mp_pname[who] + " plays it)";
+    return t;
 }
 
 function mp_ui_adjust(row, d)
@@ -473,7 +562,10 @@ function mp_ui_help()
         mp_key_name(global.mp_cfg_vkey) + ": hold to talk (change the key in Settings)",
         "",
         "== BATTLES ==",
-        "Each player plays one hero, picked under 'Play as' in this menu.",
+        "Each player plays one hero, picked under 'Play as' in this menu (Z on it).",
+        "There, Z on another hero makes it your extra hero: you play its turns",
+        "when nobody has it as their own (two players: who plays the third hero).",
+        "Z on your own hero again: no hero of your own (you watch, or play extras).",
         "Dodge with your own SOUL. Only bullets that hit your SOUL hurt you.",
         "Other players' SOULs are only shown, they can't be hit on your screen.",
         "So a bullet can seem to pass through a friend. Their game is what counts.",
@@ -573,7 +665,7 @@ function mp_ui_rowtext(row)
         case "name":
             return "Name:  " + global.mp_cfg_name;
         case "char":
-            var ct = "Play as:  < " + mp_char_name(global.mp_cfg_char) + " >";
+            var ct = "Play as:  < " + mp_heroes_text() + " >";
             // Several players may play the same character; in battle the first of them
             // (lowest player number) controls it and the others watch.
             var co = mp_on() ? mp_char_player_other(global.mp_cfg_char) : -1;
@@ -647,6 +739,8 @@ function mp_ui_rowtext(row)
             if (global.mp_role == 2)
                 return "Separate rooms:  " + sr + "  (the host chooses)";
             return "Separate rooms:  < " + sr + " >";
+        case "hero1": case "hero2": case "hero3": case "hero4": case "hero5": case "hero6": case "hero7":
+            return mp_hero_rowtext(real(string_delete(row, 1, 4)));
         case "experimental":
             return "Experimental";
         case "vmode":
@@ -908,7 +1002,7 @@ function mp_draw_gui()
         draw_rectangle(bx + sc, by + sc, (bx + bw) - sc, (by + bh) - sc, true);
         if (global.mp_font >= 0)
             draw_set_font(global.mp_font);
-        draw_text_transformed(bx + 12 * sc, by + 6 * sc, global.mp_ui_page == 1 ? "SETTINGS" : (global.mp_ui_page == 4 ? "EXPERIMENTAL" : (global.mp_ui_page == 3 ? "STEAM FRIENDS" : "MULTIPLAYER")), sc, sc, 0);
+        draw_text_transformed(bx + 12 * sc, by + 6 * sc, global.mp_ui_page == 1 ? "SETTINGS" : (global.mp_ui_page == 4 ? "EXPERIMENTAL" : (global.mp_ui_page == 5 ? "PLAY AS" : (global.mp_ui_page == 3 ? "STEAM FRIENDS" : "MULTIPLAYER"))), sc, sc, 0);
         for (var r = 0; r < array_length(rows); r++)
         {
             var t = mp_ui_rowtext(rows[r]);
@@ -921,7 +1015,7 @@ function mp_draw_gui()
         }
         if (global.mp_font_small >= 0)
             draw_set_font(global.mp_font_small);
-        var hint = (global.mp_ui_page == 1 || global.mp_ui_page == 4) ? "Left / Right: change   X: back" : "Z: select   X: close   F9: toggle";
+        var hint = (global.mp_ui_page == 1 || global.mp_ui_page == 4) ? "Left / Right: change   X: back" : (global.mp_ui_page == 5 ? "Z: your hero, or an extra hero   X: back" : "Z: select   X: close   F9: toggle");
         if (global.mp_ui_edit >= 0)
             hint = "Type, then ENTER (empty keeps the old value, ESC cancels)";
         draw_text_transformed_color(bx + 12 * sc, (by + bh) - lh - 2 * sc, hint, sc, sc, 0, c_ltgray, c_ltgray, c_ltgray, c_ltgray, 1);

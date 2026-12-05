@@ -313,7 +313,7 @@ function mp_char_player_other(c)
 {
     for (var i = 0; i < 8; i++)
     {
-        if (i != global.mp_myid && global.mp_pconn[i] && global.mp_pchar[i] == c)
+        if (i != global.mp_myid && global.mp_pconn[i] && mp_char_own(i, c))
             return i;
     }
     return -1;

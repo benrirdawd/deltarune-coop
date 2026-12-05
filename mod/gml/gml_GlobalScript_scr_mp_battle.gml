@@ -190,17 +190,32 @@ function mp_compute_owners()
             o = 255;
         else if (!special)
         {
-            // (Of the players with this character, the one who picked it first.)
+            // (Of the players with this character as their own hero, the one who picked it first;
+            // with none, of those who took it as an extra hero (F9 > Play as).)
             var best = -1;
             for (var i = 0; i < 8; i++)
             {
-                if (global.mp_pchar[i] == c && mp_participating(i) && (best < 0 || global.mp_ppick[i] < global.mp_ppick[best]))
+                if (mp_char_own(i, c) && mp_participating(i) && (best < 0 || global.mp_ppick[i] < global.mp_ppick[best]))
                     best = i;
+            }
+            if (best < 0)
+            {
+                for (var i2 = 0; i2 < 8; i2++)
+                {
+                    if (mp_char_extra(i2, c) && mp_participating(i2) && (best < 0 || global.mp_ppick[i2] < global.mp_ppick[best]))
+                        best = i2;
+                }
             }
             if (best >= 0)
                 o = best;
         }
         global.mp_owner[s] = o;
+    }
+    var ol = string(global.mp_owner[0]) + "/" + string(global.mp_owner[1]) + "/" + string(global.mp_owner[2]);
+    if (!variable_global_exists("mp_owner_logged") || global.mp_owner_logged != ol)
+    {
+        global.mp_owner_logged = ol;
+        mp_log("owners " + ol + " (heroes " + string(global.char[0]) + string(global.char[1]) + string(global.char[2]) + ")");
     }
 }
 
@@ -213,7 +228,7 @@ function mp_susie_update()
     for (var s = 0; s < 3; s++)
     {
         var o = global.mp_owner[s];
-        if (global.char[s] == 2 && o != 255 && global.mp_pchar[o] == 2)
+        if (global.char[s] == 2 && o != 255 && (mp_char_own(o, 2) || mp_char_extra(o, 2)))
             played = true;
     }
     if (!played)
@@ -1589,6 +1604,8 @@ function mp_battle_status()
     // (Whose turn it is shows in the battle menu itself: every chooser's panel is up.)
     if (mp_my_slot_count() == 0)
     {
+        if (global.mp_pnone[global.mp_myid])
+            return "Watching: you play no hero (F9 > Play as). No need to dodge.";
         for (var s = 0; s < 3; s++)
         {
             var o2 = global.mp_owner[s];
@@ -1995,8 +2012,8 @@ function mp_heart_draw_others()
         // Whole pixels, like the real SOUL: in-between positions would look blurred.
         var sx = round(global.mp_soul_x[i]);
         var sy = round(global.mp_soul_y[i]);
-        var col = mp_soul_color(global.mp_pchar[i]);
-        draw_sprite_ext(mp_soul_sprite(sprite_index, global.mp_pchar[i]), 0, sx, sy, image_xscale, image_yscale, 0, mp_player_down(i) ? mp_down_blend() : c_white, 1);
+        var col = mp_soul_color(mp_soul_char(i));
+        draw_sprite_ext(mp_soul_sprite(sprite_index, mp_soul_char(i)), 0, sx, sy, image_xscale, image_yscale, 0, mp_player_down(i) ? mp_down_blend() : c_white, 1);
         var label = string_copy(global.mp_pname[i], 1, 8);
         draw_text_transformed_color(sx + 9 + 1, sy - 4 + 1, label, 1, 1, 0, c_black, c_black, c_black, c_black, 1);
         draw_text_transformed_color(sx + 9, sy - 4, label, 1, 1, 0, col, col, col, col, 1);
@@ -2009,7 +2026,7 @@ function mp_heart_draw_others()
     // color 0 is the normal SOUL (the other colours are special modes the game draws in its own way;
     // Chapter 1 only has the normal one and no such variable).
     if (!global.mp_spec_on && (!variable_instance_exists(id, "color") || color == 0))
-        draw_sprite_ext(mp_soul_sprite(sprite_index, global.mp_pchar[global.mp_myid]), image_index, x, y, image_xscale, image_yscale, image_angle, mp_soul_state() == 1 ? mp_down_blend() : c_white, image_alpha);
+        draw_sprite_ext(mp_soul_sprite(sprite_index, mp_soul_char(global.mp_myid)), image_index, x, y, image_xscale, image_yscale, image_angle, mp_soul_state() == 1 ? mp_down_blend() : c_white, image_alpha);
 }
 
 // A downed player's SOUL: their own colour, darker.
@@ -2738,11 +2755,12 @@ function mp_actg_recv(from, b)
 // My hero's battle instance when I play someone other than Kris (noone otherwise).
 function mp_soul_hero()
 {
-    if (!variable_global_exists("mp_inited") || !mp_battle_on() || global.mp_pchar[global.mp_myid] <= 1)
+    var sc = variable_global_exists("mp_inited") ? mp_soul_char(global.mp_myid) : 1;
+    if (!variable_global_exists("mp_inited") || !mp_battle_on() || sc <= 1)
         return noone;
     for (var s = 0; s < 3; s++)
     {
-        if (global.char[s] == global.mp_pchar[global.mp_myid] && is_array(global.charinstance) && s < array_length(global.charinstance) && instance_exists(global.charinstance[s]))
+        if (global.char[s] == sc && is_array(global.charinstance) && s < array_length(global.charinstance) && instance_exists(global.charinstance[s]))
             return global.charinstance[s];
     }
     return noone;
@@ -2755,7 +2773,7 @@ function mp_soul_fly_created(out)
 {
     if (!variable_global_exists("mp_inited") || !mp_battle_on())
         return;
-    sprite_index = mp_soul_sprite(sprite_index, global.mp_pchar[global.mp_myid]);
+    sprite_index = mp_soul_sprite(sprite_index, mp_soul_char(global.mp_myid));
     var h = mp_soul_hero();
     if (h == noone || !instance_exists(obj_herokris))
         return;

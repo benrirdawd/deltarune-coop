@@ -374,6 +374,23 @@ function mp_test_tick()
         global.mp_ui_open = 1;
         global.mp_ui_page = real(mp_test_arg("uishot"));
     }
+    // heroes:<own|0>:<extra bits>: my heroes as F9 > Play as sets them (own 0: no hero), once connected.
+    if (mp_test_arg("heroes") != "" && mp_on() && global.mp_linkstate == 3 && !variable_global_exists("mp_test_heroesdone"))
+    {
+        global.mp_test_heroesdone = 1;
+        var hv = mp_test_arg("heroes");
+        var hc = string_pos(":", hv);
+        var own = real(string_copy(hv, 1, hc - 1));
+        global.mp_cfg_none = own == 0;
+        if (own > 0)
+            global.mp_cfg_char = own;
+        global.mp_cfg_extra = real(string_delete(hv, 1, hc));
+        global.mp_pchar[global.mp_myid] = global.mp_cfg_char;
+        global.mp_pnone[global.mp_myid] = global.mp_cfg_none;
+        global.mp_pextra[global.mp_myid] = global.mp_cfg_extra;
+        mp_send_pinfo(global.mp_myid);
+        mp_log("[test] heroes: own " + string(own) + " extra " + string(global.mp_cfg_extra));
+    }
     // seprooms: (host) the experimental "Separate rooms".
     if (mp_test_has("seprooms") && global.mp_role == 1 && !global.mp_seprooms)
     {

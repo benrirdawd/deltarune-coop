@@ -165,6 +165,12 @@ together (whoever goes through a door brings the others to the spot they came in
 cutscenes start for everyone at the same moment. Inside a room each player walks and dodges on
 their own. A wipe sends everyone back to their last save.
 
+**Who plays which hero.** F9 > Play as (Z) lists the heroes and who plays each. Z on a hero
+makes it yours. With a hero of your own, Z on another hero makes it your *extra hero*: you play its
+turns in battle when nobody has it as their own (with two players, this is how you choose who plays
+the third hero). Z on your own hero again leaves you with no hero of your own: you watch fights, or
+play only your extra heroes. A hero nobody plays is played by the fight's leader.
+
 **Experimental** (F9 > Settings > Experimental, the host picks; all off by default):
 
 * **Separate battles** (open-world). Touch an enemy and you fight it with the players on your screen in that room. Everyone else keeps playing, and any number of fights can run at once. A player in a fight stays visible where they stood, in their battle stance with the enemies they fight standing in front of them, glowing and tagged [FIGHTING]; walk up to them and press Z (the prompt appears above them) to join at the next player turn (this also works for a fight that started before you joined the session; you come in with the HP the fight has for your hero). In a fight, only the heroes of its players take part, so a solo Susie or Ralsei fights alone, and may not be able to spare enemies. Story cutscenes and scripted bosses still bring in everyone. If your whole fight falls, only your fight sees Game Over: you come back at the room's entrance with some HP, and nothing is reloaded. If the player who started a fight leaves or loses connection, the next player in it takes over within about 10 seconds. A player already in a fight of their own isn't waited for when a story battle starts; their hero is played by the story fight's leader. A fight keeps the rules it started with if the host changes this setting meanwhile.

@@ -4,6 +4,24 @@ What was fixed or built, newest reports first, with how each was tested. These a
 that used to be in TODO.md; what is still open is in [`TODO.md`](TODO.md). A row marked "open",
 "re-check" or "not done" here is also listed there.
 
+## F9 > Play as: own hero, extra heroes, no hero (2026-12-05)
+
+The player's request: on the Kris / Susie / Ralsei choice, press to pick your hero; with one
+already picked, pressing another makes it a follower whose battle turns you play; pressing your own
+again leaves you with no hero. For two players choosing who plays the third hero.
+Z on "Play as" opens a PLAY AS page (left/right on the row still changes your hero quickly), one
+line per hero with who plays it (YOU, YOU (extra hero), a name, or "nobody (the fight's leader plays
+it)"). Two new per-player values, no hero and the extra heroes (bits), travel in the player info
+(message 3, two more bytes, network version 17) and are saved in multiplayer.ini (nohero,
+extraheroes). Who controls a hero in battle (mp_compute_owners, mp_char_controller): first the
+players with it as their own hero, then those with it as extra (first to pick), then the leader.
+A player with no hero gets their SOUL colour from their first extra hero, or watches. Test token
+`heroes:<own|0>:<extra bits>`.
+**Tested** (Chapter 1 `room_field1`, plot 100, encounter 13, host Kris, client Susie,
+`chaos:10:120:60`, 20x, bots): client with Ralsei as extra → owners 0/1/1, the client plays Susie's
+and Ralsei's attacks; `mpcheck` PASS (battle, scene, music, world). Client with no hero and Ralsei
+as extra → owners 0/0/1 (the leader plays Susie). PLAY AS page screenshot in both games checked.
+
 ## Scope: the core game together first; F9 menu with an Experimental page (2026-12-05)
 
 The player's decision: first make the core game perfect played together, and keep the solo-ish

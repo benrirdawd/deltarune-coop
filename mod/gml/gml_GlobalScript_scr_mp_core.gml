@@ -5,7 +5,7 @@ function mp_init()
     if (variable_global_exists("mp_inited"))
         return;
     global.mp_inited = 1;
-    global.mp_version = 16;
+    global.mp_version = 17;
     global.mp_build = 21;   // the release's build number (DeltaruneOnline-v21.zip): raise it with each release
     global.mp_chapter = __CHAPTER__;
     global.mp_frame = 0;
@@ -15,6 +15,8 @@ function mp_init()
     global.mp_pconn = array_create(8, 0);
     global.mp_pname = array_create(8, "");
     global.mp_pchar = array_create(8, 1);
+    global.mp_pnone = array_create(8, 0);   // no hero of their own (F9 > Play as: their hero pressed again)
+    global.mp_pextra = array_create(8, 0);  // extra heroes they play in battle when nobody has them as their own (bit c)
     global.mp_ppick = array_create(8, 0);   // when they picked their character (host's count): first comes first
     global.mp_pick_n = 0;
     global.mp_plast = array_create(8, 0);
@@ -145,16 +147,50 @@ function mp_pick_note(pid, chr)
     global.mp_ppick[pid] = global.mp_pick_n;
 }
 
-// The player who plays character c (first to pick it among the connected), or -1.
+// Does player i have character c as their own hero (not "no hero")?
+function mp_char_own(i, c)
+{
+    return global.mp_pchar[i] == c && !global.mp_pnone[i];
+}
+
+// Did player i take character c as an extra hero (F9 > Play as)?
+function mp_char_extra(i, c)
+{
+    return c >= 1 && c <= 7 && ((global.mp_pextra[i] >> c) & 1) != 0;
+}
+
+// The player who plays character c, or -1: of those who have it as their own hero, the first to
+// pick it; with none, of those who took it as an extra hero, the first to pick.
 function mp_char_controller(c)
 {
     var best = -1;
     for (var i = 0; i < 8; i++)
     {
-        if (global.mp_pconn[i] && global.mp_pchar[i] == c && (best < 0 || global.mp_ppick[i] < global.mp_ppick[best]))
+        if (global.mp_pconn[i] && mp_char_own(i, c) && (best < 0 || global.mp_ppick[i] < global.mp_ppick[best]))
             best = i;
     }
+    if (best >= 0)
+        return best;
+    for (var i2 = 0; i2 < 8; i2++)
+    {
+        if (global.mp_pconn[i2] && mp_char_extra(i2, c) && (best < 0 || global.mp_ppick[i2] < global.mp_ppick[best]))
+            best = i2;
+    }
     return best;
+}
+
+// The character whose SOUL colour player i has in battle: their own hero, or with no hero of their
+// own the first extra hero they play.
+function mp_soul_char(i)
+{
+    if (!global.mp_pnone[i])
+        return global.mp_pchar[i];
+    for (var c = 1; c <= 7; c++)
+    {
+        if (mp_char_extra(i, c))
+            return c;
+    }
+    return global.mp_pchar[i];
 }
 
 function mp_player_set(pid, conn, name, chr)
@@ -164,8 +200,15 @@ function mp_player_set(pid, conn, name, chr)
     global.mp_pconn[pid] = conn;
     global.mp_pname[pid] = name;
     global.mp_pchar[pid] = chr;
+    if (pid == global.mp_myid && conn)
+    {
+        global.mp_pnone[pid] = global.mp_cfg_none;
+        global.mp_pextra[pid] = global.mp_cfg_extra;
+    }
     if (!conn)
     {
+        global.mp_pnone[pid] = 0;
+        global.mp_pextra[pid] = 0;
         global.mp_proom[pid] = -1;
         global.mp_pstate[pid] = 0;
         mp_ghost_remove(pid);
@@ -207,6 +250,8 @@ function mp_send_pinfo(pid)
     mp_wstr(global.mp_pname[pid]);
     mp_wu8(global.mp_pchar[pid]);
     mp_wu16(min(global.mp_ppick[pid], 65535));
+    mp_wu8(global.mp_pnone[pid]);
+    mp_wu8(global.mp_pextra[pid]);
     mp_send();
 }
 
@@ -310,6 +355,8 @@ function mp_config_load()
     ini_open("multiplayer.ini");
     global.mp_cfg_name = ini_read_string("player", "name", "Player");
     global.mp_cfg_char = ini_read_real("player", "char", 1);
+    global.mp_cfg_none = ini_read_real("player", "nohero", 0);
+    global.mp_cfg_extra = ini_read_real("player", "extraheroes", 0);
     global.mp_cfg_ip = ini_read_string("net", "ip", "127.0.0.1");
     global.mp_cfg_port = ini_read_real("net", "port", 26510);
     global.mp_cfg_open = ini_read_real("game", "exp_openworld", 0);
@@ -335,6 +382,8 @@ function mp_config_save()
     ini_open("multiplayer.ini");
     ini_write_string("player", "name", global.mp_cfg_name);
     ini_write_real("player", "char", global.mp_cfg_char);
+    ini_write_real("player", "nohero", global.mp_cfg_none);
+    ini_write_real("player", "extraheroes", global.mp_cfg_extra);
     ini_write_string("net", "ip", global.mp_cfg_ip);
     ini_write_real("net", "port", global.mp_cfg_port);
     ini_write_real("game", "exp_openworld", global.mp_cfg_open);
@@ -525,6 +574,8 @@ function mp_handle(type, sender, b, sock, endpos)
         var nm = buffer_read(b, buffer_string);
         var chr = buffer_read(b, buffer_u8);
         var pick = buffer_read(b, buffer_u16);
+        var pnone = buffer_read(b, buffer_u8);
+        var pextra = buffer_read(b, buffer_u8);
         if (global.mp_role == 1 && sender != 0)
         {
             // A client may only change its own character.
@@ -532,6 +583,8 @@ function mp_handle(type, sender, b, sock, endpos)
                 return;
             mp_pick_note(pid, chr);
             global.mp_pchar[pid] = chr;
+            global.mp_pnone[pid] = pnone;
+            global.mp_pextra[pid] = pextra;
             mp_send_pinfo(pid);
             return;
         }
@@ -545,6 +598,11 @@ function mp_handle(type, sender, b, sock, endpos)
         }
         mp_player_set(pid, conn, nm, chr);
         global.mp_ppick[pid] = pick;
+        if (conn)
+        {
+            global.mp_pnone[pid] = pnone;
+            global.mp_pextra[pid] = pextra;
+        }
         // Someone new (or me, just joined): my position goes out often for a moment (mp_send_pos).
         if (!was && conn)
             global.mp_pos_fast_until = current_time + 3000;
