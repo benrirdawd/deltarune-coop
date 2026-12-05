@@ -29,6 +29,10 @@ function mp_world_init()
     global.mp_swap_fade = -1;       // [sprite, frame, x, y, xscale, yscale, start time]
     global.mp_swap_told = 0;
     global.mp_fol_last = 0;
+    global.mp_room_prev = -1;      // the room I was in before this one
+    global.mp_room_walked = 0;     // I came into this room myself (a door), not by a warp
+    global.mp_room_own_t = -99999; // when I last told the others I changed rooms
+    global.mp_follow = -1;         // [player, room, x, y, state bits]: rooms together, go there when free
     mp_vars_init();
 }
 
@@ -838,6 +842,7 @@ function mp_world_tick()
         }
     }
     mp_room_refresh_tick();
+    mp_rooms_together_tick();
     mp_music_tick();
     if ((global.mp_frame mod 30) == 0)
         mp_puz_forget_tick();
@@ -845,6 +850,80 @@ function mp_world_tick()
     mp_puz_sw_tick();
     mp_plat_followers_tick();
     mp_ripple_tick();
+}
+
+// ---------------------------------------------------------------- rooms together
+
+// Unless the host turned on "Separate rooms" (Experimental), everyone changes rooms together:
+// whoever goes through a door brings the others with them, to the spot they came in at. Inside a
+// room everyone walks on their own. (Cutscenes and battles bring everyone in their own way.)
+function mp_rooms_together_tick()
+{
+    if (!mp_on())
+        return;
+    if (global.mp_room_walked)
+    {
+        // Wait until the game has put me at the door's spot (and stop waiting in rooms without a
+        // player, like shops).
+        if (global.mp_room_frames > 90 || global.mp_sstate != 0 || mp_in_battle_scene())
+            global.mp_room_walked = 0;
+        else if (global.mp_room_frames >= 4 && instance_exists(obj_mainchara) && !global.mp_warp_pending && global.mp_warp_delay == 0)
+        {
+            global.mp_room_walked = 0;
+            if (!global.mp_seprooms && !global.mp_need_warp && mp_player_count() >= 2)
+            {
+                global.mp_room_own_t = current_time;
+                global.mp_follow = -1;
+                mp_begin(92);
+                mp_wu16(room);
+                mp_ws16(obj_mainchara.x);
+                mp_ws16(obj_mainchara.y);
+                mp_wu8(mp_state_bits());
+                mp_send();
+                mp_log("rooms together: I went to " + room_get_name(room));
+            }
+        }
+    }
+    if (!is_array(global.mp_follow))
+        return;
+    var f = global.mp_follow;
+    if (global.mp_seprooms || f[1] == room || !global.mp_pconn[f[0]])
+    {
+        global.mp_follow = -1;
+        return;
+    }
+    // Free to go: not in a cutscene, a fight, a warp, a menu of the game or being pulled somewhere.
+    if (global.mp_sstate != 0 || mp_in_battle_scene() || global.mp_warp_pending || global.mp_warp_delay > 0 || is_array(global.mp_pull)
+        || !instance_exists(obj_mainchara) || mp_credits_running() || global.interact != 0)
+        return;
+    global.mp_follow = -1;
+    mp_log("rooms together: following " + global.mp_pname[f[0]] + " to " + room_get_name(f[1]));
+    global.mp_warp_reenter = mp_dz_take((f[4] & 64) != 0 ? 1 : 0);
+    global.mp_warp_mus = f[0];
+    if ((f[4] & 48) != 0)
+        mp_warp(f[1], -99999, 0, 0);
+    else
+        mp_warp(f[1], f[2], f[3], 0);
+}
+
+// Another player walked into a room (type 92).
+function mp_rooms_together_recv(from, b)
+{
+    var rm = buffer_read(b, buffer_u16);
+    var xx = buffer_read(b, buffer_s16);
+    var yy = buffer_read(b, buffer_s16);
+    var st = buffer_read(b, buffer_u8);
+    if (from < 0 || from >= 8 || from == global.mp_myid || global.mp_seprooms || !room_exists(rm) || !mp_room_ok(rm))
+        return;
+    // Two players took doors at the same moment: the lower number (the host first) leads.
+    if (current_time - global.mp_room_own_t < 2000 && global.mp_myid < from)
+        return;
+    if (rm == room && !global.mp_warp_pending)
+    {
+        global.mp_follow = -1;
+        return;
+    }
+    global.mp_follow = [from, rm, xx, yy, st];
 }
 
 // Moves the local player to (rm, xx, yy). action: 0 none, 1 start pulled battle.
@@ -1106,6 +1185,10 @@ function mp_room_start()
     // Mirroring a cutscene: this room's own objects must not run (its copy of the scene).
     if (global.mp_sstate == 5)
         mp_mirror_freeze();
+    // Rooms together: did I walk in here myself (a door)? Told to the others once I stand here.
+    global.mp_room_walked = !global.mp_warp_pending && global.mp_sstate == 0 && !mp_in_battle_scene()
+        && room != global.mp_room_prev && mp_room_ok(room) && !mp_room_title(room);
+    global.mp_room_prev = room;
     if (global.mp_warp_pending)
     {
         if (room == global.mp_warp_room)

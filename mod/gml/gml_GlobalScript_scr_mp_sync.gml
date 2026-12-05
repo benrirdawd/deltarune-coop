@@ -285,6 +285,10 @@ function mp_sync_recv(type, from, b, endpos = -1)
         global.mp_noai = buffer_read(b, buffer_u8);
         var was_vote = global.mp_vote;
         global.mp_vote = buffer_read(b, buffer_u8);
+        var was_rooms = global.mp_seprooms;
+        global.mp_seprooms = buffer_read(b, buffer_u8);
+        if (was_rooms != global.mp_seprooms)
+            mp_notify(global.mp_seprooms ? "Host set rooms to: each their own" : "Host set rooms to: together");
         if (was_vote != global.mp_vote)
             mp_notify(global.mp_vote ? "Host set scene choices to: everyone votes" : "Host set scene choices to: the host picks");
         if (was_open != global.mp_open)

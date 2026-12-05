@@ -27,7 +27,9 @@ function mp_ui_init()
 function mp_ui_rows()
 {
     if (global.mp_ui_page == 1)
-        return ["battles", "noai", "vote", "hud", "tags", "souls", "vmode", "vkey", "vmic", "vmicvol", "vsens", "vvol", "vrange", "vtest", "back"];
+        return ["vote", "hud", "tags", "souls", "vmode", "vkey", "vmic", "vmicvol", "vsens", "vvol", "vrange", "vtest", "experimental", "back"];
+    if (global.mp_ui_page == 4)
+        return ["battles", "noai", "rooms", "back"];
     if (global.mp_ui_page == 2)
         return ["back"];
     if (global.mp_ui_page == 3)
@@ -216,11 +218,19 @@ function mp_ui_input()
             mp_ui_block();
             return;
         }
+        if (row == "experimental")
+        {
+            global.mp_ui_page = 4;
+            global.mp_ui_sel = 0;
+            mp_ui_block();
+            return;
+        }
         if (row == "back")
         {
             mp_ui_test_off();
             mp_config_save();
-            global.mp_ui_page = 0;
+            // Experimental is inside Settings.
+            global.mp_ui_page = global.mp_ui_page == 4 ? 1 : 0;
             global.mp_ui_sel = 0;
             mp_ui_block();
             return;
@@ -240,7 +250,7 @@ function mp_ui_input()
             global.mp_ui_open = 0;
             mp_chat_send(global.mp_chat_sel);
         }
-        if (row == "battles" || row == "noai" || row == "vote" || row == "hud" || row == "tags" || row == "souls" || row == "vmode" || row == "vrange" || row == "vmic" || row == "vsens")
+        if (row == "battles" || row == "noai" || row == "rooms" || row == "vote" || row == "hud" || row == "tags" || row == "souls" || row == "vmode" || row == "vrange" || row == "vmic" || row == "vsens")
             mp_ui_adjust(row, 1);
         if (row == "steam_host")
         {
@@ -331,7 +341,7 @@ function mp_ui_input()
         {
             mp_ui_test_off();
             mp_config_save();
-            global.mp_ui_page = 0;
+            global.mp_ui_page = global.mp_ui_page == 4 ? 1 : 0;
             global.mp_ui_sel = 0;
         }
         else
@@ -391,6 +401,14 @@ function mp_ui_adjust(row, d)
             {
                 global.mp_cfg_noai = !global.mp_cfg_noai;
                 global.mp_noai = global.mp_cfg_noai;
+                mp_open_send();
+            }
+            break;
+        case "rooms":
+            if (global.mp_role != 2)
+            {
+                global.mp_cfg_rooms = !global.mp_cfg_rooms;
+                global.mp_seprooms = global.mp_cfg_rooms;
                 mp_open_send();
             }
             break;
@@ -460,15 +478,23 @@ function mp_ui_help()
         "Other players' SOULs are only shown, they can't be hit on your screen.",
         "So a bullet can seem to pass through a friend. Their game is what counts.",
         "Fights wait for everyone, then each attack starts at the same moment.",
+        "Every battle is every player's: when one starts, everyone is in it.",
         "",
-        "Open-world battles (the host picks this in Settings):",
+        "== TOGETHER ==",
+        "Inside a room each player walks on their own.",
+        "When someone goes through a door, everyone goes to the next room with them.",
+        "Cutscenes start for everyone at the same time.",
+        "",
+        "== EXPERIMENTAL (Settings > Experimental, the host chooses) ==",
+        "Separate battles:",
         " - Touch an enemy and you fight it with the players on your screen.",
         " - Alone, you fight with only your own hero.",
         " - Walk up to a friend in a fight and press Z to join at the next turn.",
         " - Story battles and bosses always bring in everyone.",
         " - If your whole fight falls, only your fight sees Game Over. You come",
         "   back at the room's entrance and nothing is reloaded.",
-        "Everyone gets pulled in: every battle is every player's.",
+        "Only players' heroes in story fights: heroes nobody plays stay out.",
+        "Separate rooms: each player goes through doors on their own.",
         "",
         "== VOICE CHAT ==",
         "You hear players in the same room, quieter as they get further away.",
@@ -602,20 +628,27 @@ function mp_ui_rowtext(row)
         case "souls":
             return "Other players' SOULs:  " + (global.mp_cfg_souls ? "ON" : "OFF");
         case "battles":
-            var bm = global.mp_open ? "Open-world" : "Everyone gets pulled in";
+            var bm = global.mp_open ? "ON" : "OFF";
             if (global.mp_role == 2)
-                return "Battles:  " + bm + "  (the host chooses)";
-            return "Battles:  < " + bm + " >";
+                return "Separate battles:  " + bm + "  (the host chooses)";
+            return "Separate battles:  < " + bm + " >";
         case "vote":
             var vt = global.mp_vote ? "Everyone votes" : "Host picks";
             if (global.mp_role == 2)
                 return "Scene choices:  " + vt + "  (the host chooses)";
             return "Scene choices:  < " + vt + " >";
         case "noai":
-            var na = global.mp_noai ? "Players' heroes only" : "Whole party";
+            var na = global.mp_noai ? "ON" : "OFF";
             if (global.mp_role == 2)
-                return "Story fights:  " + na + "  (the host chooses)";
-            return "Story fights:  < " + na + " >";
+                return "Only players' heroes in story fights:  " + na + "  (the host chooses)";
+            return "Only players' heroes in story fights:  < " + na + " >";
+        case "rooms":
+            var sr = global.mp_seprooms ? "ON" : "OFF";
+            if (global.mp_role == 2)
+                return "Separate rooms:  " + sr + "  (the host chooses)";
+            return "Separate rooms:  < " + sr + " >";
+        case "experimental":
+            return "Experimental";
         case "vmode":
             var vn = ["Off", "Push to talk", "Open mic"];
             return "Voice chat:  < " + vn[clamp(global.mp_cfg_vmode, 0, 2)] + " >";
@@ -875,7 +908,7 @@ function mp_draw_gui()
         draw_rectangle(bx + sc, by + sc, (bx + bw) - sc, (by + bh) - sc, true);
         if (global.mp_font >= 0)
             draw_set_font(global.mp_font);
-        draw_text_transformed(bx + 12 * sc, by + 6 * sc, global.mp_ui_page == 1 ? "SETTINGS" : (global.mp_ui_page == 3 ? "STEAM FRIENDS" : "MULTIPLAYER"), sc, sc, 0);
+        draw_text_transformed(bx + 12 * sc, by + 6 * sc, global.mp_ui_page == 1 ? "SETTINGS" : (global.mp_ui_page == 4 ? "EXPERIMENTAL" : (global.mp_ui_page == 3 ? "STEAM FRIENDS" : "MULTIPLAYER")), sc, sc, 0);
         for (var r = 0; r < array_length(rows); r++)
         {
             var t = mp_ui_rowtext(rows[r]);
@@ -888,7 +921,7 @@ function mp_draw_gui()
         }
         if (global.mp_font_small >= 0)
             draw_set_font(global.mp_font_small);
-        var hint = global.mp_ui_page == 1 ? "Left / Right: change   X: back" : "Z: select   X: close   F9: toggle";
+        var hint = (global.mp_ui_page == 1 || global.mp_ui_page == 4) ? "Left / Right: change   X: back" : "Z: select   X: close   F9: toggle";
         if (global.mp_ui_edit >= 0)
             hint = "Type, then ENTER (empty keeps the old value, ESC cancels)";
         draw_text_transformed_color(bx + 12 * sc, (by + bh) - lh - 2 * sc, hint, sc, sc, 0, c_ltgray, c_ltgray, c_ltgray, c_ltgray, 1);

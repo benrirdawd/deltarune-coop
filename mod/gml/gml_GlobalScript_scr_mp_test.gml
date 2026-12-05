@@ -374,6 +374,12 @@ function mp_test_tick()
         global.mp_ui_open = 1;
         global.mp_ui_page = real(mp_test_arg("uishot"));
     }
+    // seprooms: (host) the experimental "Separate rooms".
+    if (mp_test_has("seprooms") && global.mp_role == 1 && !global.mp_seprooms)
+    {
+        global.mp_seprooms = 1;
+        mp_open_send();
+    }
     if (mp_test_has("open"))
         global.mp_open = 1;
     if (mp_test_has("everyone"))

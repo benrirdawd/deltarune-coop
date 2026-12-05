@@ -5,7 +5,7 @@ function mp_init()
     if (variable_global_exists("mp_inited"))
         return;
     global.mp_inited = 1;
-    global.mp_version = 15;
+    global.mp_version = 16;
     global.mp_build = 21;   // the release's build number (DeltaruneOnline-v21.zip): raise it with each release
     global.mp_chapter = __CHAPTER__;
     global.mp_frame = 0;
@@ -312,8 +312,9 @@ function mp_config_load()
     global.mp_cfg_char = ini_read_real("player", "char", 1);
     global.mp_cfg_ip = ini_read_string("net", "ip", "127.0.0.1");
     global.mp_cfg_port = ini_read_real("net", "port", 26510);
-    global.mp_cfg_open = ini_read_real("game", "openworld", 1);
-    global.mp_cfg_noai = ini_read_real("game", "playersonly", 0);
+    global.mp_cfg_open = ini_read_real("game", "exp_openworld", 0);
+    global.mp_cfg_noai = ini_read_real("game", "exp_playersonly", 0);
+    global.mp_cfg_rooms = ini_read_real("game", "exp_rooms", 0);
     global.mp_cfg_vote = ini_read_real("game", "votechoices", 0);
     global.mp_cfg_hud = ini_read_real("ui", "playerlist", 1);
     global.mp_cfg_tags = ini_read_real("ui", "nametags", 1);
@@ -336,8 +337,9 @@ function mp_config_save()
     ini_write_real("player", "char", global.mp_cfg_char);
     ini_write_string("net", "ip", global.mp_cfg_ip);
     ini_write_real("net", "port", global.mp_cfg_port);
-    ini_write_real("game", "openworld", global.mp_cfg_open);
-    ini_write_real("game", "playersonly", global.mp_cfg_noai);
+    ini_write_real("game", "exp_openworld", global.mp_cfg_open);
+    ini_write_real("game", "exp_playersonly", global.mp_cfg_noai);
+    ini_write_real("game", "exp_rooms", global.mp_cfg_rooms);
     ini_write_real("game", "votechoices", global.mp_cfg_vote);
     ini_write_real("ui", "playerlist", global.mp_cfg_hud);
     ini_write_real("ui", "nametags", global.mp_cfg_tags);
@@ -665,6 +667,11 @@ function mp_handle(type, sender, b, sock, endpos)
     if (type == 80) // a pushed puzzle block
     {
         mp_puz_recv(sender, b);
+        return;
+    }
+    if (type == 92) // another player walked into a room: rooms together (scr_mp_world)
+    {
+        mp_rooms_together_recv(sender, b);
         return;
     }
     if (type == 61) // the host brings everyone over

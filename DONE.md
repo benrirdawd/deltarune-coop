@@ -4,6 +4,24 @@ What was fixed or built, newest reports first, with how each was tested. These a
 that used to be in TODO.md; what is still open is in [`TODO.md`](TODO.md). A row marked "open",
 "re-check" or "not done" here is also listed there.
 
+## Scope: the core game together first; F9 menu with an Experimental page (2026-12-05)
+
+The player's decision: first make the core game perfect played together, and keep the solo-ish
+options for later. Default now: every battle pulls in everyone, everyone changes rooms together,
+cutscenes start for everyone at once; in a room each player still walks and dodges on their own.
+F9 > Settings has a new **Experimental** page (the host picks, all off by default, new ini keys
+`exp_openworld`, `exp_playersonly`, `exp_rooms` so old files holding openworld=1 don't turn it on):
+separate battles (the old open-world mode), only players' heroes in story fights, and separate
+rooms (the old behaviour). Rooms together: the player who walks into a room (not by a mod warp,
+not in a cutscene or fight) sends message 92 (room, spot, state bits) once the game has put them
+there; the others go there with the mod's warp as soon as they're free (no cutscene, fight, text
+box or pull). Two doors at the same moment: the lower player number leads. The host's setting
+message 39 gained a byte (network version 16). Help page and README rewritten for this.
+**Tested** (Chapter 4 `room_dw_church_bookcase`, plot 200, host walks left through the door,
+client stands still, `chaos:10:120:60`, 20x): the host logs "I went to room_dw_church_shadowgerson",
+the client follows to the host's spot 0.1 s later; no loop back. Screenshot of the Settings and
+Experimental pages (uishot:1 / uishot:4) checked.
+
 ## NPC talk for the others: the typing voice (2026-11-26)
 
 The box the others in the room see now also types with its voice: the reader's game sends its

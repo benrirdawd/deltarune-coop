@@ -800,6 +800,7 @@ function mp_handle_link(type, sender, b, p, endpos = -1)
         mp_wu8(global.mp_open);
         mp_wu8(global.mp_noai);
         mp_wu8(global.mp_vote);
+        mp_wu8(global.mp_seprooms);
         mp_send_to(p);
         global.mp_pos_fast_until = current_time + 3000;
         mp_notify(global.mp_pname[pid] + " joined!");
