@@ -6,7 +6,7 @@ function mp_init()
         return;
     global.mp_inited = 1;
     global.mp_version = 17;
-    global.mp_build = 21;   // the release's build number (DeltaruneOnline-v21.zip): raise it with each release
+    global.mp_build = 22;   // the release's build number (DeltaruneOnline-v<N>.zip): raise it with each release
     global.mp_chapter = __CHAPTER__;
     global.mp_frame = 0;
     mp_filelog_init();
